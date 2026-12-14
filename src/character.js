@@ -316,7 +316,9 @@ export class Character {
       if (c > 3) yT = y;
     }
     if (yT === null) return;
-    const legLen = yT - minY, hipY = yT + legLen * 0.15, kneeY = minY + legLen * 0.5, fetY = minY + legLen * 0.2;
+    const legLen = yT - minY, hipY = yT + legLen * 0.15, fetY = minY + legLen * 0.2;
+    // front knee sits about halfway down; the hind hock sits lower, about 40% up from the ground
+    for (const l of legs) l.kneeY = minY + legLen * (l.front ? 0.5 : 0.4);
 
     // skin weights
     const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -325,6 +327,7 @@ export class Character {
       const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
       const [li, d] = nearest(x, z);
       const wLeg = sm(yT + legLen * 0.25, yT - legLen * 0.12, y) * sm(r * 2.1, r * 1.4, d);
+      const kneeY = legs[li].kneeY;
       const wLow = sm(kneeY + legLen * 0.035, kneeY - legLen * 0.035, y);
       const wFet = sm(fetY + legLen * 0.03, fetY - legLen * 0.03, y);
       skinIndex.set([0, 1 + li * 3, 2 + li * 3, 3 + li * 3], i * 4);
@@ -337,8 +340,8 @@ export class Character {
     const bones = [root];
     for (const l of legs) {
       l.upper = new THREE.Bone(); l.upper.position.set(l.x, hipY, l.z); root.add(l.upper);
-      l.lower = new THREE.Bone(); l.lower.position.set(0, kneeY - hipY, 0); l.upper.add(l.lower);
-      l.fet = new THREE.Bone(); l.fet.position.set(0, fetY - kneeY, 0); l.lower.add(l.fet);
+      l.lower = new THREE.Bone(); l.lower.position.set(0, l.kneeY - hipY, 0); l.upper.add(l.lower);
+      l.fet = new THREE.Bone(); l.fet.position.set(0, fetY - l.kneeY, 0); l.lower.add(l.fet);
       l.hip = 0; l.knee = 0; l.fetA = 0;
       bones.push(l.upper, l.lower, l.fet);
     }
@@ -363,7 +366,7 @@ export class Character {
       if (c.y > yT) continue;
       const [li, d] = nearest(c.x, c.z);
       if (d > r * 2) continue;
-      (c.y < kneeY ? legs[li].lower : legs[li].upper).attach(o);
+      (c.y < legs[li].kneeY ? legs[li].lower : legs[li].upper).attach(o);
     }
     this.legs = legs;
   }
@@ -553,26 +556,27 @@ export class Character {
 // +hip swings the hoof back, +knee folds the lower leg back (fore knee), −knee folds it forward (hind hock),
 // +fetlock flicks the hoof up behind, −fetlock is the pastern giving under load.
 const FORE_GALLOP = [
-  [0.00, -0.78, 0.00, 0.08],  // strike: leg straight, reaching far forward
-  [0.12, -0.30, 0.04, -0.30], // loading: fetlock sinks under the weight
-  [0.22, 0.20, 0.06, -0.38],  // mid-stance, leg sweeping back under the shoulder
-  [0.32, 0.72, 0.12, 0.25],   // push off, leg stretched out behind
-  [0.42, 0.62, 1.35, 1.00],   // lift: knee snaps shut, hoof flicks up
-  [0.58, -0.10, 1.95, 0.75],  // swing forward tightly folded, knee high
-  [0.74, -0.80, 1.00, 0.25],  // knee leads the reach, lower leg unfolding
-  [0.88, -0.95, 0.10, -0.02], // fully extended forward, about to strike
+  [0.00, -1.05, 0.00, 0.10],  // strike: leg straight, reaching far out in front
+  [0.12, -0.45, 0.00, -0.15], // loading, leg stays straight
+  [0.22, 0.25, 0.00, -0.25],  // sweeping back under the shoulder
+  [0.33, 0.95, 0.05, 0.20],   // push off, leg stretched far out behind
+  [0.43, 0.80, 1.20, 0.80],   // lift: knee folds, hoof flicks up
+  [0.58, 0.00, 1.65, 0.60],   // swing forward folded, knee high
+  [0.72, -0.95, 0.85, 0.20],  // knee leads the long reach, lower leg unfolding
+  [0.86, -1.20, 0.05, 0.00],  // fully extended forward, about to strike
 ];
-// Hind leg: the whole leg swings from the hip as one stiff piece; it bends only at the hock
-// (one clean fold) and a little at the hoof.
+// Hind leg, modelled on a real gallop. The hock (the mid joint, pointing backwards) folds by swinging the
+// lower leg forward (−), the fetlock flips the hoof up behind (+) or sinks under load (−).
 const HIND_GALLOP = [
-  [0.00, -0.75, 0.00, 0.05],  // strike far under the belly, leg straight
-  [0.13, -0.30, -0.10, -0.12],// loading
-  [0.24, 0.30, -0.05, -0.10], // driving back, still straight
-  [0.34, 0.95, 0.00, 0.20],   // full extension, leg stretched out behind
-  [0.46, 0.75, -0.60, 0.30],  // hock folds, hoof lifts behind
-  [0.62, 0.05, -0.70, 0.25],  // swing forward
-  [0.78, -0.70, -0.30, 0.10], // reach under, straightening
-  [0.90, -0.85, -0.05, 0.05],
+  [0.00, -0.85, -0.25, 0.05], // strike: hoof lands far forward under the belly, hock slightly bent
+  [0.10, -0.45, -0.45, -0.35],// loading: hindquarters sink, hock compresses, fetlock drops
+  [0.22, 0.15, -0.30, -0.30], // propulsion begins, leg passing under the hip
+  [0.32, 0.85, -0.05, 0.00],  // powerful push: hip and hock straighten, leg drives back
+  [0.38, 1.05, 0.00, 0.55],   // toe-off: leg fully extended behind, hoof flips sole-up
+  [0.48, 0.80, -0.75, 0.90],  // early swing: lower leg folds, hoof rises up behind
+  [0.62, 0.05, -1.15, 0.55],  // mid swing: leg tucked compactly under the belly
+  [0.76, -0.70, -0.70, 0.15], // late swing: hock opens, reaching forward
+  [0.88, -0.95, -0.30, 0.00], // about to strike
 ];
 
 function sampleCycle(keys, t) {
