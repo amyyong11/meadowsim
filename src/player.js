@@ -114,19 +114,46 @@ export class CameraRig {
     this.dist = 8;
     this.distTarget = 8;
     this.target = new THREE.Vector3();
+    this.ahead = new THREE.Vector3();
+    this.lookAt = new THREE.Vector3();
+    this.sinceLook = 99; // seconds since the player last looked around by hand
     this.ready = false;
   }
 
   update(dt, player, inp, charHeight) {
+    const manual = Math.abs(inp.look.x) + Math.abs(inp.look.y) > 1e-4;
+    this.sinceLook = manual ? 0 : this.sinceLook + dt;
     this.yaw -= inp.look.x;
     this.pitch = clamp(this.pitch + inp.look.y, -0.45, 1.25);
     this.distTarget = clamp(this.distTarget * inp.zoom, 1.2, 30);
     const extra = player.mode === 'fly' ? 4 : 0;
     this.dist = damp(this.dist, this.distTarget * Math.max(1, charHeight / 1.7) + extra, 4, dt);
 
+    // Travel view: while galloping or flying, swing round behind the pony so the view faces where it's
+    // heading, and level out to see the way ahead. Hand-looking pauses this for a moment.
+    const moving = smoothstepJS(0.6, 4, player.hSpeed);
+    const handsOff = smoothstepJS(0.8, 1.6, this.sinceLook);
+    const behind = player.facing + Math.PI;
+    let diff = (behind - this.yaw) % (Math.PI * 2);
+    if (diff > Math.PI) diff -= Math.PI * 2;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    const towardCamera = smoothstepJS(2.75, 2.35, Math.abs(diff)); // don't spin round when heading straight at the camera
+    const follow = moving * handsOff * towardCamera;
+    if (follow > 0) {
+      const rate = player.mode === 'fly' ? 2.6 : 3.2;
+      this.yaw += diff * (1 - Math.exp(-rate * follow * dt));
+      const levelPitch = player.mode === 'fly' ? 0.2 : 0.12;
+      this.pitch += (levelPitch - this.pitch) * (1 - Math.exp(-1.5 * follow * dt));
+    }
+
     const desired = new THREE.Vector3(player.pos.x, player.pos.y + charHeight * 0.75, player.pos.z);
-    if (!this.ready) { this.target.copy(desired); this.ready = true; }
+    if (!this.ready) { this.target.copy(desired); this.lookAt.copy(desired); this.ready = true; }
     else this.target.lerp(desired, 1 - Math.exp(-12 * dt));
+
+    // aim a little ahead of the pony when travelling, so more of what's in front is on screen
+    const lead = moving * Math.min(6, 1.5 + player.hSpeed * 0.15) * Math.max(1, charHeight / 1.7);
+    this.ahead.set(Math.sin(player.facing) * lead, 0, Math.cos(player.facing) * lead);
+    this.lookAt.lerp(this.ahead.add(this.target), 1 - Math.exp(-4 * dt));
 
     const cp = Math.cos(this.pitch);
     const cam = this.camera.position;
@@ -137,6 +164,8 @@ export class CameraRig {
     );
     const floor = Math.max(groundHeight(cam.x, cam.z) + 0.5, WATER_LEVEL + 0.4);
     if (cam.y < floor) cam.y = floor;
-    this.camera.lookAt(this.target);
+    this.camera.lookAt(this.lookAt);
   }
 }
+
+function smoothstepJS(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
