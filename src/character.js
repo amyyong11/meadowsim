@@ -165,6 +165,7 @@ export class Character {
   _rig(wrap) {
     this.wings = [];
     this.tail = null;
+    this.tailSegs = [];
     wrap.updateMatrixWorld(true);
     const wingMeshes = [], tailMeshes = [];
     wrap.traverse((o) => {
@@ -212,7 +213,21 @@ export class Character {
     }
     if (tailMeshes.length) {
       const pts = verts(tailMeshes);
-      if (pts.length) this.tail = mount(tailMeshes, hingeAt(pts, 'z', 'max'));
+      if (pts.length) {
+        const hinge = hingeAt(pts, 'z', 'max');
+        this.tail = mount(tailMeshes, hinge);
+        // make the tail flexible too: one bone chain per tail mesh, from the root to its farthest point
+        this.tailSegs = [];
+        for (const m of [...this.tail.children]) {
+          if (!m.isMesh) continue;
+          const mp = verts([m]);
+          let tip = hinge, best = 0;
+          for (const p of mp) { const d = p.distanceToSquared(hinge); if (d > best) { best = d; tip = p; } }
+          const segs = this._skinWing(m, hinge, tip);
+          if (segs.length) this.tailSegs.push(segs);
+        }
+        this.tailBase = { x: 0, y: 0 };
+      }
     }
     this._rigLegs(wrap);
   }
@@ -545,9 +560,43 @@ export class Character {
       }
     }
     if (this.tail) {
-      this.tail.rotation.y = Math.sin(this.t * 1.7) * 0.22 - player.turnRate * 0.08;
-      const lift = mode === 'fly' ? -0.15 : moving ? Math.sin(ph) * 0.12 * (gw.trot + gw.gallop) + 0.1 * gw.gallop : 0;
-      this.tail.rotation.x += (lift - this.tail.rotation.x) * k(6);
+      // +x lifts the tail, +y swings it sideways. The base pose eases in; the wave rides on top of it
+      // so it is not smoothed away. Outer segments follow a delayed copy of the wave, so the tail whips.
+      const flying = mode === 'fly', air = mode === 'air';
+      const run = moving ? gw.move : 0, fwd = flying ? gw.move : 0;
+      let liftBase = 0, swishBase = -player.turnRate * 0.08, waveF, waveX, waveY;
+      if (flying) {
+        liftBase = 0.25 + 0.35 * fwd; // streams out behind, higher the faster it flies
+        waveF = this.flap;            // ripples with the wingbeat
+        waveX = 0.06 + 0.06 * fwd;
+        waveY = 0.12 - 0.04 * fwd;
+      } else if (air) {
+        liftBase = player.vel.y > 0 ? -0.2 : 0.35; // trails down on the way up, flies up on the way down
+        waveF = this.t * 6; waveX = 0.05; waveY = 0.08;
+      } else {
+        liftBase = (0.15 + 0.25 * smoothstepJS(4, 13, hv)) * run; // carried higher at full gallop
+        waveF = ph - 0.9;  // bounces once per stride, just after the body
+        waveX = 0.18 * run;
+        waveY = 0.22 * (1 - run) + 0.1 * run;
+      }
+      const tb = this.tailBase;
+      tb.x += (liftBase - tb.x) * k(5);
+      tb.y += (swishBase - tb.y) * k(5);
+      this.tailAmp = this.tailAmp || { x: 0, y: 0 };
+      this.tailAmp.x += (waveX - this.tailAmp.x) * k(5);
+      this.tailAmp.y += (waveY - this.tailAmp.y) * k(5);
+      const idleF = this.t * 1.7;
+      const swishF = (f) => (moving || flying || air ? f * 0.5 : idleF); // side swish at half the bounce rate
+      this.tail.rotation.x = tb.x + this.tailAmp.x * Math.sin(waveF);
+      this.tail.rotation.y = tb.y + this.tailAmp.y * Math.sin(swishF(waveF));
+      const LAG = 0.7;
+      for (const segs of this.tailSegs) {
+        segs.forEach((bone, i) => {
+          const d = LAG * (i + 1);
+          bone.rotation.x = this.tailAmp.x * 0.8 * (Math.sin(waveF - d) - Math.sin(waveF - d + LAG));
+          bone.rotation.y = this.tailAmp.y * 0.8 * (Math.sin(swishF(waveF - d)) - Math.sin(swishF(waveF - d + LAG)));
+        });
+      }
     }
   }
 }

@@ -133,7 +133,14 @@ export class CameraRig {
     // heading, and level out to see the way ahead. Hand-looking pauses this for a moment.
     const moving = smoothstepJS(0.6, 4, player.hSpeed);
     const handsOff = smoothstepJS(0.8, 1.6, this.sinceLook);
-    const behind = player.facing + Math.PI;
+    // follow from a little off to one side (whichever side the camera is already on) rather than dead
+    // behind, so the legs aren't hidden behind the body
+    let side = (this.yaw - (player.facing + Math.PI)) % (Math.PI * 2);
+    if (side > Math.PI) side -= Math.PI * 2;
+    if (side < -Math.PI) side += Math.PI * 2;
+    if (Math.abs(side) > 0.08) this.side = Math.sign(side);
+    const offset = (this.side || 1) * (player.mode === 'fly' ? 0.3 : 0.42);
+    const behind = player.facing + Math.PI + offset;
     let diff = (behind - this.yaw) % (Math.PI * 2);
     if (diff > Math.PI) diff -= Math.PI * 2;
     if (diff < -Math.PI) diff += Math.PI * 2;
@@ -142,7 +149,7 @@ export class CameraRig {
     if (follow > 0) {
       const rate = player.mode === 'fly' ? 2.6 : 3.2;
       this.yaw += diff * (1 - Math.exp(-rate * follow * dt));
-      const levelPitch = player.mode === 'fly' ? 0.2 : 0.12;
+      const levelPitch = player.mode === 'fly' ? 0.22 : 0.2;
       this.pitch += (levelPitch - this.pitch) * (1 - Math.exp(-1.5 * follow * dt));
     }
 
@@ -152,7 +159,9 @@ export class CameraRig {
 
     // aim a little ahead of the pony when travelling, so more of what's in front is on screen
     const lead = moving * Math.min(6, 1.5 + player.hSpeed * 0.15) * Math.max(1, charHeight / 1.7);
-    this.ahead.set(Math.sin(player.facing) * lead, 0, Math.cos(player.facing) * lead);
+    // and aim lower, so the pony sits higher in the frame with its legs on screen
+    const drop = -moving * charHeight * (player.mode === 'fly' ? 0.15 : 0.4);
+    this.ahead.set(Math.sin(player.facing) * lead, drop, Math.cos(player.facing) * lead);
     this.lookAt.lerp(this.ahead.add(this.target), 1 - Math.exp(-4 * dt));
 
     const cp = Math.cos(this.pitch);
