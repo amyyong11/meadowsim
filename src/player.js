@@ -120,7 +120,7 @@ export class CameraRig {
   update(dt, player, inp, charHeight) {
     this.yaw -= inp.look.x;
     this.pitch = clamp(this.pitch + inp.look.y, -0.45, 1.25);
-    this.distTarget = clamp(this.distTarget * (1 + inp.zoom * 0.1), 3, 30);
+    this.distTarget = clamp(this.distTarget * inp.zoom, 1.2, 30);
     const extra = player.mode === 'fly' ? 4 : 0;
     this.dist = damp(this.dist, this.distTarget * Math.max(1, charHeight / 1.7) + extra, 4, dt);
 

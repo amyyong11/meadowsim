@@ -3,7 +3,7 @@ export class Input {
   constructor(canvas) {
     this.keys = new Set();
     this.look = { x: 0, y: 0 };
-    this.zoom = 0;
+    this.zoom = 1; // multiplicative zoom since the last frame
     this.edges = { jump: false, fly: false };
     this.touch = { jump: false, down: false };
     this.sprintToggle = false;
@@ -22,22 +22,55 @@ export class Input {
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
 
-    // drag anywhere on the world to look around
-    let dragId = null, lx = 0, ly = 0;
+    // one finger / mouse drag on the world = look around; two fingers = pinch to zoom
+    const pts = new Map();
+    let pinchDist = 0;
+    const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     canvas.addEventListener('pointerdown', (e) => {
-      if (dragId !== null) return;
-      dragId = e.pointerId; lx = e.clientX; ly = e.clientY;
-      canvas.setPointerCapture(dragId);
+      if (pts.size >= 2) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      canvas.setPointerCapture(e.pointerId);
+      pinchDist = pts.size === 2 ? spread() : 0;
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== dragId) return;
-      this.look.x += e.clientX - lx; this.look.y += e.clientY - ly;
-      lx = e.clientX; ly = e.clientY;
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      if (pts.size === 1) {
+        this.look.x += e.clientX - p.x; this.look.y += e.clientY - p.y;
+        p.x = e.clientX; p.y = e.clientY;
+      } else {
+        p.x = e.clientX; p.y = e.clientY;
+        const d = spread();
+        if (pinchDist > 0 && d > 0) this.zoom *= pinchDist / d; // fingers apart = zoom in
+        pinchDist = d;
+      }
     });
-    const end = (e) => { if (e.pointerId === dragId) dragId = null; };
+    const end = (e) => {
+      if (!pts.delete(e.pointerId)) return;
+      pinchDist = pts.size === 2 ? spread() : 0;
+    };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
-    canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom += Math.sign(e.deltaY); }, { passive: false });
+    // Wheel events: trackpad pinch arrives as ctrl+wheel → zoom; two-finger trackpad swipes (small,
+    // fractional, often sideways deltas) → orbit the camera; a regular mouse wheel (big notches) → zoom.
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      const dx = e.deltaX * unit, dy = e.deltaY * unit;
+      if (e.ctrlKey) { this.zoom *= Math.exp(dy * 0.012); return; }
+      const trackpad = e.deltaMode === 0 && (dx !== 0 || !Number.isInteger(dy) || Math.abs(dy) < 40);
+      if (trackpad) { this.look.x += dx * 0.9; this.look.y += dy * 0.6; }
+      else this.zoom *= Math.exp(dy * 0.0015);
+    }, { passive: false });
+    // Safari's native trackpad / touch pinch gestures: zoom, and stop the browser zooming the page
+    let gScale = 1;
+    document.addEventListener('gesturestart', (e) => { e.preventDefault(); gScale = e.scale || 1; });
+    document.addEventListener('gesturechange', (e) => {
+      e.preventDefault();
+      if (pts.size < 2 && e.scale) this.zoom *= gScale / e.scale;
+      gScale = e.scale || 1;
+    });
+    document.addEventListener('gestureend', (e) => e.preventDefault());
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
@@ -122,7 +155,7 @@ export class Input {
     const len = Math.hypot(mx, my);
     if (len > 1) { mx /= len; my /= len; }
     const out = { move: { x: mx, y: my }, look: { x: lookX, y: lookY }, zoom: this.zoom, jumpHeld, jumpPressed, downHeld, sprint, flyPressed, gamepad: gp ? gp.id : null };
-    this.look.x = this.look.y = 0; this.zoom = 0;
+    this.look.x = this.look.y = 0; this.zoom = 1;
     this.edges.jump = this.edges.fly = false;
     return out;
   }
