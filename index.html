@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Meadow</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>✿</text></svg>" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div class="vignette"></div>
+
+  <div id="topbar">
+    <div class="glass brand">
+      <span>✿ Meadow</span>
+      <small id="char-name">Meadow Sprite</small>
+    </div>
+    <div class="glass status"><span id="mode">Resting</span><span class="dot">·</span><span id="alt">0 m</span><span id="pad-ind" hidden>· 🎮</span></div>
+    <div class="actions">
+      <button class="glass btn" id="btn-load">Load character</button>
+      <button class="glass btn icon" id="btn-settings" aria-label="Settings">⚙</button>
+      <button class="glass btn icon" id="btn-help" aria-label="Help">?</button>
+      <input type="file" id="file" accept=".glb,.gltf" hidden />
+    </div>
+  </div>
+
+  <div id="settings" class="glass panel" hidden>
+    <h3>Character</h3>
+    <label>Size <input type="range" id="set-size" min="0.5" max="3" step="0.05" value="1" /></label>
+    <div class="row">
+      <button class="btn small" id="set-turn">Turn around</button>
+      <button class="btn small" id="set-reset">Use default sprite</button>
+    </div>
+    <div id="anim-section">
+      <h3>Animations</h3>
+      <p class="muted" id="anim-note"></p>
+      <div id="anim-slots"></div>
+    </div>
+    <h3>World</h3>
+    <label>Grass &amp; flowers <input type="range" id="set-density" min="0.15" max="1" step="0.05" value="1" /></label>
+  </div>
+
+  <div id="help" class="glass panel">
+    <button class="close" id="help-close" aria-label="Close">×</button>
+    <h3>How to play</h3>
+    <table>
+      <tr><th></th><th>Keyboard</th><th>Pad / touch</th></tr>
+      <tr><td>Move</td><td>WASD / arrows</td><td>Left stick</td></tr>
+      <tr><td>Look</td><td>Drag mouse, wheel to zoom</td><td>Right stick / drag</td></tr>
+      <tr><td>Jump · fly up</td><td>Space</td><td>A / ▲</td></tr>
+      <tr><td>Take off / land</td><td>F, or jump twice</td><td>Y / X / ✦</td></tr>
+      <tr><td>Fly down</td><td>C or Q</td><td>B / LT / ▼</td></tr>
+      <tr><td>Gallop · boost</td><td>Shift</td><td>RT / RB / »</td></tr>
+    </table>
+    <p class="muted">Drop any .glb onto the window to swap characters.</p>
+  </div>
+
+  <div id="joystick"><div class="ring"></div><div class="knob"></div></div>
+  <div id="pad">
+    <button class="glass jump" data-action="jump"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span id="lbl-jump">Jump</span></button>
+    <button class="glass fly" data-action="fly"><svg viewBox="0 0 24 24"><path d="M3 14c3-1 6-5 9-9 0 5-2 9-4 11m13-2c-3-1-6-5-9-9 0 5 2 9 4 11"/></svg><span id="lbl-fly">Fly</span></button>
+    <button class="glass down" data-action="down"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><span>Down</span></button>
+    <button class="glass sprint" data-action="sprint"><svg viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 7l5 5-5 5"/></svg><span>Run</span></button>
+  </div>
+
+  <div id="drop" hidden><div>Drop your .glb character</div></div>
+  <div id="toast" class="glass"></div>
+  <div id="loading">
+    <div class="title">✿ Meadow</div>
+    <div class="sub" id="loading-text">Growing the meadow…</div>
+    <div class="bar"><div></div></div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
